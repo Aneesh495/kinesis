@@ -30,15 +30,17 @@ def handle_collect(args: argparse.Namespace) -> int:
     """Handle data collection CLI command."""
     print(f"[COLLECT] Starting data collection for task={args.task}, episodes={args.episodes}, seed={args.seed}")
     env = DMControlAdapter(args.task, action_repeat=args.action_repeat, seed=args.seed)
-    buffer = BoundedReplayBuffer(max_episodes=args.episodes + 10)
+    buffer = BoundedReplayBuffer(capacity_transitions=max(1, args.episodes * (args.max_steps + 1)))
     policy = RandomPolicy(env.action_spec, seed=args.seed)
-    runner = ClosedLoopRunner(env, policy, verify_privacy=True)
+    # The runner streams every transition into the replay buffer as it executes.
+    runner = ClosedLoopRunner(replay_buffer=buffer)
 
+    episodes = []
     collected = 0
     total_steps = 0
     for ep_idx in range(args.episodes):
-        ep = runner.run_episode(max_steps=args.max_steps)
-        buffer.add_episode(ep)
+        ep, _ = runner.run_episode(env, policy, seed=args.seed + ep_idx, max_steps=args.max_steps)
+        episodes.append(ep)
         collected += 1
         total_steps += ep.length
         print(f"  Episode {ep_idx + 1}/{args.episodes}: length={ep.length}, return={ep.total_return:.2f}")
@@ -47,10 +49,11 @@ def handle_collect(args: argparse.Namespace) -> int:
     if args.output_dir:
         out_p = Path(args.output_dir)
         out_p.mkdir(parents=True, exist_ok=True)
-        for ep_idx, ep in enumerate(buffer.all_episodes()):
-            ep.to_file(out_p / f"episode_{ep_idx:04d}.json")
+        for ep_idx, ep in enumerate(episodes):
+            with open(out_p / f"episode_{ep_idx:04d}.json", "w", encoding="utf-8") as f:
+                json.dump(ep.to_dict(), f)
         print(f"[COLLECT] Saved {collected} episodes to {out_p}")
-    print(f"[COLLECT] Finished collecting {collected} episodes ({total_steps} steps).")
+    print(f"[COLLECT] Finished collecting {collected} episodes ({total_steps} steps, {buffer.total_transitions} transitions buffered).")
     return 0
 
 
@@ -84,15 +87,18 @@ def handle_train(args: argparse.Namespace) -> int:
 def handle_evaluate(args: argparse.Namespace) -> int:
     """Handle policy evaluation CLI command."""
     print(f"[EVALUATE] Evaluating policies on task={args.task}, seed={args.seed}")
-    profiles = ALL_SHIFT_PROFILES if args.shift_study else [ALL_SHIFT_PROFILES[0]]
+    profile_names = list(ALL_SHIFT_PROFILES) if args.shift_study else ["nominal"]
     results = {}
+    runner = ClosedLoopRunner()
 
-    for profile in profiles:
+    for profile_name in profile_names:
+        profile = ALL_SHIFT_PROFILES[profile_name]
         print(f"  Testing shift profile: {profile.name} ({profile.category.value})")
-        env = build_shifted_environment(args.task, profile, action_repeat=2, seed=args.seed)
+        env = build_shifted_environment(args.task, profile_name, action_repeat=2, seed=args.seed)
         policy = RandomPolicy(env.action_spec, seed=args.seed)
-        runner = ClosedLoopRunner(env, policy, verify_privacy=True)
-        ep = runner.run_episode(max_steps=args.max_steps)
+        ep, _ = runner.run_episode(
+            env, policy, seed=args.seed, max_steps=args.max_steps, shift_category=profile.category
+        )
         env.close()
         results[profile.name] = {
             "return": ep.total_return,
@@ -113,19 +119,23 @@ def handle_evaluate(args: argparse.Namespace) -> int:
 def handle_ablate(args: argparse.Namespace) -> int:
     """Handle ablation matrix CLI command."""
     print(f"[ABLATE] Executing ablation study matrix on task={args.task}, seed={args.seed}")
-    runner = AblationMatrixRunner()
-    results = runner.run_matrix(task_name=args.task, episodes_per_variant=args.episodes, max_steps=args.max_steps, seed=args.seed)
+    runner = AblationMatrixRunner(task_name=args.task)
+    seeds = [args.seed + i for i in range(args.episodes)]
+    trials = runner.run_horizon_ablation(seeds) + runner.run_uncertainty_weight_ablation(seeds)
+    grouped: dict[str, list[float]] = {}
+    for trial in trials:
+        grouped.setdefault(f"{trial.family}/{trial.condition}", []).append(trial.mean_return)
     print("\n--- Ablation Matrix Summary ---")
-    for name, res in results.items():
-        print(f"  {name:30s} | mean_return={res['mean_return']:.2f} | count={res['episode_count']}")
+    for name, returns in grouped.items():
+        print(f"  {name:30s} | mean_return={float(np.mean(returns)):.2f} | count={len(returns)}")
     return 0
 
 
 def handle_bench(args: argparse.Namespace) -> int:
     """Handle throughput benchmark CLI command."""
-    print(f"[BENCH] Running throughput and latency benchmarks (short_reps={args.short_reps}, long_reps={args.long_reps})...")
-    res = run_comprehensive_benchmark(short_reps=args.short_reps, long_reps=args.long_reps)
-    print(res.summary())
+    print(f"[BENCH] Running throughput and latency benchmarks on task={args.task}...")
+    res = run_comprehensive_benchmark(task_name=args.task)
+    print(json.dumps(res.to_dict(), indent=2))
     return 0
 
 
@@ -156,8 +166,8 @@ def handle_demo(args: argparse.Namespace) -> int:
     else:
         policy = RandomPolicy(env.action_spec, seed=args.seed)
 
-    runner = ClosedLoopRunner(env, policy, verify_privacy=True)
-    ep = runner.run_episode(max_steps=50)
+    runner = ClosedLoopRunner()
+    ep, _ = runner.run_episode(env, policy, seed=args.seed, max_steps=50)
     env.close()
 
     print(f"\n[DEMO] Completed demo episode: length={ep.length}, return={ep.total_return:.2f}")
@@ -257,13 +267,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ablate.add_argument("--task", type=str, default="cartpole_swingup")
     p_ablate.add_argument("--seed", type=int, default=42)
     p_ablate.add_argument("--episodes", type=int, default=2)
-    p_ablate.add_argument("--max-steps", type=int, default=50)
     p_ablate.set_defaults(handler=handle_ablate)
 
     # bench
     p_bench = subparsers.add_parser("bench", help="Run throughput and latency benchmarks")
-    p_bench.add_argument("--short-reps", type=int, default=10)
-    p_bench.add_argument("--long-reps", type=int, default=5)
+    p_bench.add_argument("--task", type=str, default="cartpole_swingup")
     p_bench.set_defaults(handler=handle_bench)
 
     # data
