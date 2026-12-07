@@ -26,9 +26,10 @@ def test_cli_parser_commands():
     assert args_eval.shift_study is True
 
     # Check bench
-    args_bench = parser.parse_args(["bench", "--short-reps", "2", "--long-reps", "1"])
+    # The benchmark protocol uses fixed repetition counts; only the task is selectable.
+    args_bench = parser.parse_args(["bench", "--task", "cartpole_swingup"])
     assert args_bench.command == "bench"
-    assert args_bench.short_reps == 2
+    assert args_bench.task == "cartpole_swingup"
 
     # Check check-docs
     args_check = parser.parse_args(["check-docs"])
