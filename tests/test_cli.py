@@ -47,3 +47,16 @@ def test_cli_check_docs_clean():
     args = parser.parse_args(["check-docs"])
     ret = handle_check_docs(args)
     assert ret == 0
+
+
+def test_cli_check_docs_detects_em_dash(tmp_path, monkeypatch):
+    """Regression: the scanner must actually read files and fail on a violation."""
+    (tmp_path / "clean.md").write_text("plain ascii hyphen - only\n", encoding="utf-8")
+    (tmp_path / "bad.md").write_text("an em dash " + chr(0x2014) + " here\n", encoding="utf-8")
+    (tmp_path / ".venv").mkdir()
+    (tmp_path / ".venv" / "ignored.md").write_text(chr(0x2013), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    args = build_parser().parse_args(["check-docs"])
+    assert handle_check_docs(args) == 1
+    (tmp_path / "bad.md").unlink()
+    assert handle_check_docs(args) == 0
