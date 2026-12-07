@@ -181,11 +181,12 @@ def handle_check_docs(args: argparse.Namespace) -> int:
         if p.is_file() and p.suffix in scan_extensions:
             checked_files += 1
             try:
-                prohibited = (chr(0x2014), chr(0x2013))
-                if any(c in content for c in prohibited):
-                    violations.append(str(p))
-            except Exception:
-                pass
+                content = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            prohibited = (chr(0x2014), chr(0x2013))
+            if any(c in content for c in prohibited):
+                violations.append(str(p))
 
     print(f"[CHECK-DOCS] Checked {checked_files} files.")
     if violations:
