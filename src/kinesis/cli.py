@@ -4,30 +4,15 @@ import argparse
 import json
 from pathlib import Path
 import sys
-import time
-from typing import Any
-
-import numpy as np
-import torch
-
-from kinesis.closed_loop.loop import ClosedLoopRunner
-from kinesis.collection.collector import ParallelCollector
-from kinesis.envs import DMControlAdapter
-from kinesis.evaluation.ablations import AblationMatrixRunner
-from kinesis.evaluation.counterfactual import CounterfactualEvaluator
-from kinesis.evaluation.metrics import aggregate_population_metrics
-from kinesis.models.world_model import WorldModel
-from kinesis.planning import CrossEntropyMethodPlanner, LatentPlannerPolicy
-from kinesis.policies.heuristic import CartpoleEnergyHeuristic, FingerTrackingHeuristic, WalkerPeriodicHeuristic
-from kinesis.policies.random import RandomPolicy
-from kinesis.replay.buffer import BoundedReplayBuffer
-from kinesis.shifts import ALL_SHIFT_PROFILES, build_shifted_environment
-from kinesis.viewer.benchmark_bench import run_comprehensive_benchmark
-from kinesis.viewer.trajectory_viewer import TrajectoryViewer
 
 
 def handle_collect(args: argparse.Namespace) -> int:
     """Handle data collection CLI command."""
+    from kinesis.closed_loop.loop import ClosedLoopRunner
+    from kinesis.envs import DMControlAdapter
+    from kinesis.policies.random import RandomPolicy
+    from kinesis.replay.buffer import BoundedReplayBuffer
+
     print(f"[COLLECT] Starting data collection for task={args.task}, episodes={args.episodes}, seed={args.seed}")
     env = DMControlAdapter(args.task, action_repeat=args.action_repeat, seed=args.seed)
     buffer = BoundedReplayBuffer(capacity_transitions=max(1, args.episodes * (args.max_steps + 1)))
@@ -59,6 +44,11 @@ def handle_collect(args: argparse.Namespace) -> int:
 
 def handle_train(args: argparse.Namespace) -> int:
     """Handle model training CLI command."""
+    import torch
+
+    from kinesis.envs import DMControlAdapter
+    from kinesis.models.world_model import WorldModel
+
     print(f"[TRAIN] Initializing world model training run '{args.run_id}' for task={args.task}, seed={args.seed}")
     env = DMControlAdapter(args.task, action_repeat=args.action_repeat, seed=args.seed)
     obs_dim = env.observation_spec.total_flattened_dim
@@ -86,6 +76,10 @@ def handle_train(args: argparse.Namespace) -> int:
 
 def handle_evaluate(args: argparse.Namespace) -> int:
     """Handle policy evaluation CLI command."""
+    from kinesis.closed_loop.loop import ClosedLoopRunner
+    from kinesis.policies.random import RandomPolicy
+    from kinesis.shifts import ALL_SHIFT_PROFILES, build_shifted_environment
+
     print(f"[EVALUATE] Evaluating policies on task={args.task}, seed={args.seed}")
     profile_names = list(ALL_SHIFT_PROFILES) if args.shift_study else ["nominal"]
     results = {}
@@ -118,6 +112,10 @@ def handle_evaluate(args: argparse.Namespace) -> int:
 
 def handle_ablate(args: argparse.Namespace) -> int:
     """Handle ablation matrix CLI command."""
+    import numpy as np
+
+    from kinesis.evaluation.ablations import AblationMatrixRunner
+
     print(f"[ABLATE] Executing ablation study matrix on task={args.task}, seed={args.seed}")
     runner = AblationMatrixRunner(task_name=args.task)
     seeds = [args.seed + i for i in range(args.episodes)]
@@ -133,6 +131,8 @@ def handle_ablate(args: argparse.Namespace) -> int:
 
 def handle_bench(args: argparse.Namespace) -> int:
     """Handle throughput benchmark CLI command."""
+    from kinesis.viewer.benchmark_bench import run_comprehensive_benchmark
+
     print(f"[BENCH] Running throughput and latency benchmarks on task={args.task}...")
     res = run_comprehensive_benchmark(task_name=args.task)
     print(json.dumps(res.to_dict(), indent=2))
@@ -155,6 +155,14 @@ def handle_data(args: argparse.Namespace) -> int:
 
 def handle_demo(args: argparse.Namespace) -> int:
     """Handle demonstration CLI command."""
+    from kinesis.closed_loop.loop import ClosedLoopRunner
+    from kinesis.envs import DMControlAdapter
+    from kinesis.policies.heuristic import (
+        CartpoleEnergyHeuristic, FingerTrackingHeuristic, WalkerPeriodicHeuristic,
+    )
+    from kinesis.policies.random import RandomPolicy
+    from kinesis.viewer.trajectory_viewer import TrajectoryViewer
+
     print(f"[DEMO] Running closed loop demonstration on {args.task}...")
     env = DMControlAdapter(args.task, action_repeat=2, seed=args.seed)
     if "cartpole" in args.task:
