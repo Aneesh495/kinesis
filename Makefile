@@ -96,6 +96,7 @@ verify:
 
 release:
 	$(PYTHON) -m kinesis.cli release
+	uv build --wheel --out-dir dist
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
