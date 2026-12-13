@@ -20,5 +20,7 @@ jobs:
       - name: Build the documented release target without ML dependencies
         run: python -m unittest discover -s tests -p test_release.py -v
       - name: Verify collected episodes through the data CLI
+        env:
+          PYTHONPATH: src
         run: |
           uv run --no-project --with 'numpy>=1.26' python -m unittest discover -s tests -p test_data_cli.py -v
