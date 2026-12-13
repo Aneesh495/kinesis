@@ -188,6 +188,7 @@ def handle_check_docs(args: argparse.Namespace) -> int:
     print("[CHECK-DOCS] Scanning repository for prohibited em dashes and unicode punctuation...")
     root = Path(".")
     violations = []
+    unreadable = []
     checked_files = 0
 
     scan_extensions = {".py", ".md", ".toml", ".yaml", ".yml", ".json", ".rst", ".txt"}
@@ -201,16 +202,20 @@ def handle_check_docs(args: argparse.Namespace) -> int:
             try:
                 content = p.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
+                unreadable.append(str(p))
                 continue
             prohibited = (chr(0x2014), chr(0x2013))
             if any(c in content for c in prohibited):
                 violations.append(str(p))
 
     print(f"[CHECK-DOCS] Checked {checked_files} files.")
+    for p in sorted(unreadable):
+        print(f"[CHECK-DOCS] could not read UTF-8: {p}", file=sys.stderr)
     if violations:
         print("[CHECK-DOCS] Found violations containing em/en dashes in:", file=sys.stderr)
         for v in violations:
             print(f"  - {v}", file=sys.stderr)
+    if violations or unreadable:
         return 1
 
     print("[CHECK-DOCS] Documentation check passed completely: zero em dashes found.")
