@@ -1,0 +1,69 @@
+"""Validate collected episode files through the public data command."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+from kinesis.contracts import Episode, EpisodeID, StepType, TerminationReason, Transition, TransitionID
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def collected_episode():
+    tid, eid = TransitionID("step-0"), EpisodeID("episode-0")
+    transition = Transition(
+        tid, eid, 0, StepType.FIRST, {"position": np.array([1.0])}, np.array([0.0]),
+        2.0, 0.0, 1.0, 0.02,
+    )
+    return Episode(eid, "sample", 42, (transition,), next(iter(TerminationReason))).to_dict()
+
+
+def validate(path, cwd):
+    return subprocess.run(
+        [sys.executable, "-m", "kinesis.cli", "data", "--validate", "--path", str(path)],
+        cwd=cwd, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, capture_output=True,
+        text=True, check=False,
+    )
+
+
+class TestDataCli(unittest.TestCase):
+    def test_rejects_invalid_episode_and_names_it(self):
+        with tempfile.TemporaryDirectory() as work:
+            episode = Path(work) / "episode_0000.json"
+            episode.write_text('not a collected episode\n', encoding="utf-8")
+            result = validate(episode, work)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("episode_0000.json", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+    def test_directory_checks_each_episode_and_uses_contract_checksums(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            first = root / "episode_0000.json"
+            first.write_text(json.dumps(collected_episode()), encoding="utf-8")
+            result = validate(root, work)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("1 episode", result.stdout)
+
+            modified = collected_episode()
+            modified["transitions"][0]["reward"] = 19
+            second = root / "episode_0001.json"
+            second.write_text(json.dumps(modified), encoding="utf-8")
+            result = validate(root, work)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("episode_0001.json", result.stderr)
+            self.assertIn("Checksum mismatch", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+    def test_empty_directory_is_not_a_valid_dataset(self):
+        with tempfile.TemporaryDirectory() as work:
+            result = validate(work, work)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("no episode_*.json files", result.stderr)
