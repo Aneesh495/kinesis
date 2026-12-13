@@ -140,16 +140,43 @@ def handle_bench(args: argparse.Namespace) -> int:
 
 
 def handle_data(args: argparse.Namespace) -> int:
-    """Handle dataset validation CLI command."""
-    print("[DATA] Validating data pipelines and schemas...")
-    if args.path:
-        p = Path(args.path)
-        if not p.exists():
-            print(f"[DATA] Error: Path {p} does not exist", file=sys.stderr)
-            return 1
-        print(f"[DATA] Inspected path: {p}")
-    else:
+    """Validate JSON episodes produced by the collection CLI."""
+    if args.path is None:
         print("[DATA] Built-in schemas and specifications verified successfully.")
+        return 0
+
+    from kinesis.contracts import Episode
+
+    path = Path(args.path)
+    def reject_constant(token: str) -> None:
+        raise ValueError(f"non-finite JSON constant {token}")
+
+    try:
+        if path.is_dir():
+            episodes = sorted(path.glob("episode_*.json"))
+            if not episodes:
+                raise ValueError("no episode_*.json files")
+        elif path.is_file():
+            episodes = [path]
+        else:
+            raise ValueError("expected an episode JSON file or collection directory")
+    except (OSError, ValueError) as exc:
+        print(f"[DATA] Error: {path}: {exc}", file=sys.stderr)
+        return 1
+
+    for episode in episodes:
+        try:
+            if not episode.is_file():
+                raise ValueError("expected a regular episode file")
+            with episode.open(encoding="utf-8") as stream:
+                record = json.load(stream, parse_constant=reject_constant)
+            if not isinstance(record, dict):
+                raise ValueError("expected a JSON episode object")
+            Episode.from_dict(record)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
+            print(f"[DATA] Error: {episode}: {exc}", file=sys.stderr)
+            return 1
+    print(f"[DATA] Validated {len(episodes)} episode(s) at {path}")
     return 0
 
 
@@ -290,7 +317,7 @@ def build_parser() -> argparse.ArgumentParser:
     # data
     p_data = subparsers.add_parser("data", help="Validate dataset pipelines")
     p_data.add_argument("--validate", action="store_true")
-    p_data.add_argument("--path", type=str, default=None)
+    p_data.add_argument("--path", type=str, default=None, help="Episode JSON or a collection directory")
     p_data.set_defaults(handler=handle_data)
 
     # demo
