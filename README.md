@@ -178,4 +178,4 @@ make verify EVIDENCE=evidence/kinesis_acceptance_v1
 ```
 
 ## License
-MIT License.
+[MIT License](LICENSE).
