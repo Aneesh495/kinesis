@@ -124,3 +124,40 @@ def test_atomic_checkpoint_save_and_recovery(tmp_path: Path) -> None:
     latest = mgr.load_latest()
     assert latest is not None
     assert latest["step"] == 1000
+
+
+def test_duplicate_checkpoint_after_restart_preserves_original(tmp_path: Path) -> None:
+    original = {"step": 10, "weights": torch.tensor([1.0])}
+    first = AtomicCheckpointManager(tmp_path)
+    path = first.save_checkpoint("same-id", original, step_count=10)
+    manifest = tmp_path / "checkpoint_manifest.json"
+    saved_bytes = path.read_bytes()
+    saved_manifest = manifest.read_bytes()
+
+    reopened = AtomicCheckpointManager(tmp_path)
+    with pytest.raises(FileExistsError, match="same-id"):
+        reopened.save_checkpoint("same-id", {"step": 20}, step_count=20)
+
+    assert path.read_bytes() == saved_bytes
+    assert manifest.read_bytes() == saved_manifest
+    assert not (tmp_path / "same-id.tmp").exists()
+    latest = reopened.load_latest()
+    assert latest is not None
+    assert latest["step"] == 10
+    assert torch.equal(latest["weights"], original["weights"])
+
+
+def test_existing_checkpoint_without_manifest_is_not_overwritten(tmp_path: Path) -> None:
+    path = tmp_path / "orphan.pt"
+    original = {"step": 10}
+    torch.save(original, path)
+    saved_bytes = path.read_bytes()
+
+    manager = AtomicCheckpointManager(tmp_path)
+    with pytest.raises(FileExistsError, match="orphan"):
+        manager.save_checkpoint("orphan", {"step": 20}, step_count=20)
+
+    assert path.read_bytes() == saved_bytes
+    assert manager.load_checkpoint("orphan") == original
+    assert manager.load_latest() is None
+    assert not (tmp_path / "checkpoint_manifest.json").exists()
