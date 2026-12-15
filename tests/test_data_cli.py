@@ -62,6 +62,22 @@ class TestDataCli(unittest.TestCase):
             self.assertIn("Checksum mismatch", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
 
+    def test_rejects_ambiguous_duplicate_json_keys(self):
+        with tempfile.TemporaryDirectory() as work:
+            episode = Path(work) / "episode_0000.json"
+            raw = json.dumps(collected_episode())
+            for key, original, duplicate in (
+                ("seed", '"seed": 42', '"seed": 99, "seed": 42'),
+                ("reward", '"reward": 2.0', '"reward": 7.0, "reward": 2.0'),
+            ):
+                with self.subTest(key=key):
+                    self.assertIn(original, raw)
+                    episode.write_text(raw.replace(original, duplicate, 1), encoding="utf-8")
+                    result = validate(episode, work)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(f"duplicate JSON key {key!r}", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+
     def test_empty_directory_is_not_a_valid_dataset(self):
         with tempfile.TemporaryDirectory() as work:
             result = validate(work, work)

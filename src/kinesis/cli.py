@@ -147,7 +147,16 @@ def handle_data(args: argparse.Namespace) -> int:
 
     from kinesis.contracts import Episode
 
+    def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result: dict[str, object] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate JSON key {key!r}")
+            result[key] = value
+        return result
+
     path = Path(args.path)
+
     def reject_constant(token: str) -> None:
         raise ValueError(f"non-finite JSON constant {token}")
 
@@ -169,7 +178,9 @@ def handle_data(args: argparse.Namespace) -> int:
             if not episode.is_file():
                 raise ValueError("expected a regular episode file")
             with episode.open(encoding="utf-8") as stream:
-                record = json.load(stream, parse_constant=reject_constant)
+                record = json.load(
+                    stream, parse_constant=reject_constant, object_pairs_hook=unique_object
+                )
             if not isinstance(record, dict):
                 raise ValueError("expected a JSON episode object")
             Episode.from_dict(record)
