@@ -20,6 +20,8 @@ class TestRelease(unittest.TestCase):
             root = Path(work)
             for name in ("Makefile", "pyproject.toml", "README.md"):
                 shutil.copy2(ROOT / name, root / name)
+            if (ROOT / "LICENSE").is_file():
+                shutil.copy2(ROOT / "LICENSE", root / "LICENSE")
             shutil.copytree(ROOT / "src", root / "src")
             env = {**os.environ, "PYTHONPATH": str(root / "src")}
             if os.environ.get("PYTHONPATH"):
@@ -37,4 +39,12 @@ class TestRelease(unittest.TestCase):
             self.assertEqual(len(wheels), 1, result.stdout + result.stderr)
             with ZipFile(wheels[0]) as wheel:
                 self.assertIn("kinesis/cli.py", wheel.namelist())
+                licenses = [
+                    name for name in wheel.namelist()
+                    if name.endswith(".dist-info/licenses/LICENSE")
+                    or name.endswith(".dist-info/LICENSE")
+                ]
+                self.assertEqual(len(licenses), 1, "wheel is missing its MIT license text")
+                self.assertIn(b"Permission is hereby granted", wheel.read(licenses[0]))
+                self.assertEqual(wheel.read(licenses[0]), (ROOT / "LICENSE").read_bytes())
                 self.assertIsNone(wheel.testzip())
