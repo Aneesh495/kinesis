@@ -44,8 +44,12 @@ class AtomicCheckpointManager:
         state_dict: dict[str, Any],
         step_count: int,
     ) -> Path:
-        """Atomically persist state dict to disk with SHA-256 verification."""
+        """Persist a new checkpoint without replacing an existing checkpoint ID."""
         final_path = self._dir / f"{checkpoint_id}.pt"
+        if final_path.exists() or any(
+            item["checkpoint_id"] == checkpoint_id for item in self._manifest["checkpoints"]
+        ):
+            raise FileExistsError(f"Checkpoint already exists: {checkpoint_id}")
         temp_path = self._dir / f"{checkpoint_id}.tmp"
 
         # Save to temporary file
