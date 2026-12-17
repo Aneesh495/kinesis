@@ -62,6 +62,23 @@ class TestDataCli(unittest.TestCase):
             self.assertIn("Checksum mismatch", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
 
+    def test_rejects_duplicate_episode_ids_across_valid_files(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            first = root / "episode_0000.json"
+            second = root / "episode_0001.json"
+            data = json.dumps(collected_episode())
+            first.write_text(data, encoding="utf-8")
+            second.write_text(data, encoding="utf-8")
+            self.assertEqual(validate(first, work).returncode, 0)
+            self.assertEqual(validate(second, work).returncode, 0)
+
+            result = validate(root, work)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("duplicate episode ID 'episode-0'", result.stderr)
+            self.assertIn(first.name, result.stderr)
+            self.assertIn(second.name, result.stderr)
+
     def test_rejects_ambiguous_duplicate_json_keys(self):
         with tempfile.TemporaryDirectory() as work:
             episode = Path(work) / "episode_0000.json"
