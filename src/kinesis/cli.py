@@ -173,6 +173,7 @@ def handle_data(args: argparse.Namespace) -> int:
         print(f"[DATA] Error: {path}: {exc}", file=sys.stderr)
         return 1
 
+    first_seen: dict[str, Path] = {}
     for episode in episodes:
         try:
             if not episode.is_file():
@@ -183,7 +184,13 @@ def handle_data(args: argparse.Namespace) -> int:
                 )
             if not isinstance(record, dict):
                 raise ValueError("expected a JSON episode object")
-            Episode.from_dict(record)
+            loaded = Episode.from_dict(record)
+            episode_id = str(loaded.episode_id)
+            if episode_id in first_seen:
+                raise ValueError(
+                    f"duplicate episode ID {episode_id!r} (first seen in {first_seen[episode_id].name})"
+                )
+            first_seen[episode_id] = episode
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
             print(f"[DATA] Error: {episode}: {exc}", file=sys.stderr)
             return 1
