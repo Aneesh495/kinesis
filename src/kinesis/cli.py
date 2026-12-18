@@ -142,7 +142,10 @@ def handle_bench(args: argparse.Namespace) -> int:
 def handle_data(args: argparse.Namespace) -> int:
     """Validate JSON episodes produced by the collection CLI."""
     if args.path is None:
-        print("[DATA] Built-in schemas and specifications verified successfully.")
+        if args.validate:
+            print("[DATA] Error: --validate requires --path.", file=sys.stderr)
+            return 2
+        print("[DATA] Provide --path to verify a collected episode or dataset.")
         return 0
 
     from kinesis.contracts import Episode
