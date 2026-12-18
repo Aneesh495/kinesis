@@ -34,6 +34,17 @@ def validate(path, cwd):
 
 
 class TestDataCli(unittest.TestCase):
+    def test_validate_requires_a_dataset_path(self):
+        with tempfile.TemporaryDirectory() as work:
+            result = subprocess.run(
+                [sys.executable, "-m", "kinesis.cli", "data", "--validate"],
+                cwd=work, env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("--validate requires --path", result.stderr)
+            self.assertEqual(result.stdout, "")
+
     def test_rejects_invalid_episode_and_names_it(self):
         with tempfile.TemporaryDirectory() as work:
             episode = Path(work) / "episode_0000.json"
