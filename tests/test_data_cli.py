@@ -111,3 +111,18 @@ class TestDataCli(unittest.TestCase):
             result = validate(work, work)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("no episode_*.json files", result.stderr)
+
+    def test_make_data_forwards_a_dataset_path_with_spaces(self):
+        with tempfile.TemporaryDirectory() as work:
+            dataset = Path(work) / "recorded episodes"
+            dataset.mkdir()
+            (dataset / "episode_0000.json").write_text(
+                json.dumps(collected_episode()), encoding="utf-8"
+            )
+            result = subprocess.run(
+                ["make", "data", f"PYTHON={sys.executable}", f"DATASET={dataset}"],
+                cwd=ROOT, env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"Validated 1 episode(s) at {dataset}", result.stdout)

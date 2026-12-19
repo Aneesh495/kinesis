@@ -4,6 +4,8 @@ RUN_ID ?= default_run
 SEED ?= 42
 TASK ?= cartpole_swingup
 EVIDENCE ?= evidence/$(RUN_ID)
+DATASET ?=
+export DATASET
 
 .PHONY: help bootstrap doctor build test test-control collect test-replay plan closed-loop shift-study data train evaluate ablate stress bench docs demo acceptance verify release clean
 
@@ -20,7 +22,7 @@ help:
 	@echo "  plan         - Run latent planning test verification"
 	@echo "  closed-loop  - Run closed-loop execution tests"
 	@echo "  shift-study  - Run parameter shift evaluation suite"
-	@echo "  data         - Acquire/validate dataset manifests"
+	@echo "  data         - Validate episodes (make data DATASET=path/to/episodes)"
 	@echo "  train        - Execute training run (TASK=$(TASK) SEED=$(SEED))"
 	@echo "  evaluate     - Evaluate frozen run across test environments"
 	@echo "  ablate       - Execute ablation study matrix"
@@ -65,7 +67,7 @@ shift-study:
 	$(PYTHON) -m kinesis.cli evaluate --task $(TASK) --shift-study --seed $(SEED)
 
 data:
-	$(PYTHON) -m kinesis.cli data --validate
+	$(PYTHON) -m kinesis.cli data --validate --path="$$DATASET"
 
 train:
 	$(PYTHON) -m kinesis.cli train --task $(TASK) --seed $(SEED) --run-id $(RUN_ID)
