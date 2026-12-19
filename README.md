@@ -130,6 +130,14 @@ make test-replay
 make stress
 ```
 
+### Validate a Collected Dataset
+
+Pass an episode JSON file or a directory of collected episode files:
+
+```bash
+make data DATASET="path/to/recorded episodes"
+```
+
 ### Executing Closed-Loop Training and Evaluation
 
 ```bash
