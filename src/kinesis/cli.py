@@ -13,6 +13,10 @@ def handle_collect(args: argparse.Namespace) -> int:
     from kinesis.policies.random import RandomPolicy
     from kinesis.replay.buffer import BoundedReplayBuffer
 
+    for name, value in (("--episodes", args.episodes), ("--max-steps", args.max_steps), ("--action-repeat", args.action_repeat)):
+        if value < 1:
+            print(f"[COLLECT] Error: {name} must be a positive integer, got {value}.", file=sys.stderr)
+            return 2
     print(f"[COLLECT] Starting data collection for task={args.task}, episodes={args.episodes}, seed={args.seed}")
     env = DMControlAdapter(args.task, action_repeat=args.action_repeat, seed=args.seed)
     buffer = BoundedReplayBuffer(capacity_transitions=max(1, args.episodes * (args.max_steps + 1)))
@@ -116,6 +120,9 @@ def handle_ablate(args: argparse.Namespace) -> int:
 
     from kinesis.evaluation.ablations import AblationMatrixRunner
 
+    if args.episodes < 1:
+        print(f"[ABLATE] Error: --episodes must be a positive integer, got {args.episodes}.", file=sys.stderr)
+        return 2
     print(f"[ABLATE] Executing ablation study matrix on task={args.task}, seed={args.seed}")
     runner = AblationMatrixRunner(task_name=args.task)
     seeds = [args.seed + i for i in range(args.episodes)]
