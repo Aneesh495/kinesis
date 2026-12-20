@@ -36,11 +36,24 @@ def test_cli_parser_commands():
     assert args_check.command == "check-docs"
 
 
-def test_cli_data_validation():
+def test_cli_data_validation(capsys):
+    """--validate without --path is rejected; validation needs a dataset."""
     parser = build_parser()
     args = parser.parse_args(["data", "--validate"])
     ret = handle_data(args)
+    captured = capsys.readouterr()
+    assert ret == 2
+    assert "--validate requires --path" in captured.err
+    assert captured.out == ""
+
+
+def test_cli_data_without_validate_or_path_asks_for_a_path(capsys):
+    parser = build_parser()
+    args = parser.parse_args(["data"])
+    ret = handle_data(args)
+    captured = capsys.readouterr()
     assert ret == 0
+    assert "--path" in captured.out
 
 
 def test_cli_check_docs_clean():
