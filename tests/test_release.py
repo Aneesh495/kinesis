@@ -1,6 +1,7 @@
 """The advertised Make release target must emit a real Kinesis wheel."""
 
 import os
+from email.parser import BytesParser
 from pathlib import Path
 import shlex
 import shutil
@@ -39,6 +40,11 @@ class TestRelease(unittest.TestCase):
             self.assertEqual(len(wheels), 1, result.stdout + result.stderr)
             with ZipFile(wheels[0]) as wheel:
                 self.assertIn("kinesis/cli.py", wheel.namelist())
+                metadata_path = next(name for name in wheel.namelist() if name.endswith(".dist-info/METADATA"))
+                metadata = BytesParser().parsebytes(wheel.read(metadata_path))
+                self.assertEqual(metadata["License-Expression"], "MIT")
+                self.assertEqual(metadata.get_all("License-File"), ["LICENSE"])
+                self.assertNotIn("`project.license` as a TOML table is deprecated", result.stderr)
                 licenses = [
                     name for name in wheel.namelist()
                     if name.endswith(".dist-info/licenses/LICENSE")
