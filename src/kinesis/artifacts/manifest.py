@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 
@@ -26,7 +26,7 @@ class EvidenceBundleManifest:
     files: dict[str, FileArtifactRecord] = field(default_factory=dict)
 
     def add_file(self, base_dir: Path, file_path: Path) -> None:
-        rel_str = str(file_path.relative_to(base_dir))
+        rel_str = file_path.relative_to(base_dir).as_posix()
         hasher = hashlib.sha256()
         with open(file_path, "rb") as f:
             while chunk := f.read(65536):
@@ -60,6 +60,11 @@ class EvidenceBundleManifest:
             platform=data["platform"],
         )
         for k, v in data["files"].items():
+            path = PurePosixPath(k)
+            if (not k or path.is_absolute() or path.as_posix() != k
+                    or not path.parts or ".." in path.parts or "\\" in k
+                    or v["relative_path"] != k):
+                raise ValueError(f"Invalid manifest path: {k!r}")
             manifest.files[k] = FileArtifactRecord(
                 relative_path=v["relative_path"],
                 sha256=v["sha256"],
