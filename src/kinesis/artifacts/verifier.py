@@ -31,7 +31,10 @@ def verify_evidence_bundle(bundle_path: Path | str) -> dict[str, Any]:
 
     with open(manifest_file, "r", encoding="utf-8") as f:
         manifest_data = json.load(f)
-    manifest = EvidenceBundleManifest.from_dict(manifest_data)
+    try:
+        manifest = EvidenceBundleManifest.from_dict(manifest_data)
+    except (KeyError, TypeError, ValueError) as error:
+        raise VerificationError(f"Invalid manifest: {error}") from error
 
     # 1. Cryptographic file integrity check
     for rel_path, record in manifest.files.items():
