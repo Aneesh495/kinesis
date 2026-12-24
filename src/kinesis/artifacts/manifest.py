@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 import hashlib
 import json
+import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -65,6 +66,11 @@ class EvidenceBundleManifest:
                     or not path.parts or ".." in path.parts or "\\" in k
                     or v["relative_path"] != k):
                 raise ValueError(f"Invalid manifest path: {k!r}")
+            size, digest = v["byte_size"], v["sha256"]
+            if type(size) is not int or size < 0:
+                raise ValueError(f"Invalid manifest byte size: {k!r}")
+            if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+                raise ValueError(f"Invalid manifest SHA-256: {k!r}")
             manifest.files[k] = FileArtifactRecord(
                 relative_path=v["relative_path"],
                 sha256=v["sha256"],
