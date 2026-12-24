@@ -29,7 +29,7 @@ class ActuatorSpectralAnalyzer:
         self.threshold = float(chatter_ratio_threshold)
 
     def analyze(self, control_signal: np.ndarray) -> SpectralAnalysisResult:
-        """Compute one-sided Power Spectral Density via Discrete Fourier Transform."""
+        """Compute one-sided per-bin mean-square power (sum equals sample variance)."""
         u = np.asarray(control_signal, dtype=np.float64).flatten()
         N = len(u)
         assert N >= 4, "Control signal must contain at least 4 samples for spectral analysis"
@@ -38,11 +38,15 @@ class ActuatorSpectralAnalyzer:
         u_detrended = u - np.mean(u)
 
         # Compute FFT
-        fft_vals = np.fft.rfft(u_detrended)
+        fft_vals = np.fft.rfft(u_detrended, norm="forward")
         freqs = np.fft.rfftfreq(N, d=1.0 / self.fs)
 
-        # Power spectral density
-        psd = (np.abs(fft_vals) ** 2) / N
+        # Conjugate partners count twice, except DC and even-length Nyquist.
+        # Per-bin mean-square power is independent of record length.
+        psd = np.abs(fft_vals) ** 2
+        psd[1:] *= 2
+        if N % 2 == 0:
+            psd[-1] *= 0.5
 
         total_power = float(np.sum(psd))
         if total_power < 1e-12:

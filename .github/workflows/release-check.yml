@@ -26,6 +26,7 @@ jobs:
           PYTHONPATH: src
         run: |
           uv run --no-project --with 'numpy>=1.26' python -m unittest discover -s tests -p test_data_cli.py -v
+          uv run --no-project --with 'numpy>=1.26' python -m unittest discover -s tests -p test_spectral_energy_conservation.py -v
   checkpoints:
     runs-on: ubuntu-latest
     timeout-minutes: 15
