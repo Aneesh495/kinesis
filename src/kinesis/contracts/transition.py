@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 import hashlib
 import json
+import math
 from typing import Any
 import numpy as np
 
@@ -30,6 +31,9 @@ class Transition:
     def __post_init__(self) -> None:
         if self.step_index < 0:
             raise ValueError(f"step_index cannot be negative: {self.step_index}")
+        for name in ("reward", "constraint_cost", "time_delta"):
+            if not math.isfinite(getattr(self, name)):
+                raise ValueError(f"{name} must be finite")
         if self.time_delta <= 0:
             raise ValueError(f"time_delta must be strictly positive: {self.time_delta}")
         if self.simulator_substeps < 1:

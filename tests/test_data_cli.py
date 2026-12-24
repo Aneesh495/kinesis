@@ -126,3 +126,24 @@ class TestDataCli(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn(f"Validated 1 episode(s) at {dataset}", result.stdout)
+
+
+class FiniteTransitionTests(unittest.TestCase):
+    def make(self, **override):
+        values = dict(transition_id=TransitionID("t"), episode_id=EpisodeID("ep"),
+                      step_index=0, step_type=StepType.FIRST,
+                      observation={"x":np.array([0.])}, action=np.array([0.]),
+                      reward=0., constraint_cost=0., discount=1., time_delta=.1)
+        values.update(override)
+        return Transition(**values)
+
+    def test_nonfinite_statistics_are_rejected_at_record_boundary(self):
+        for field in ("reward","constraint_cost","time_delta"):
+            for value in (float("nan"),float("inf"),float("-inf")):
+                with self.subTest(field=field,value=value):
+                    with self.assertRaisesRegex(ValueError, field):
+                        self.make(**{field:value})
+
+    def test_finite_negative_reward_and_roundtrip(self):
+        t=self.make(reward=-3.)
+        self.assertEqual(Transition.from_dict(t.to_dict()).reward,-3.)
