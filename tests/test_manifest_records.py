@@ -28,6 +28,20 @@ class ManifestRecordTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "manifest path"):
                     Manifest.from_dict(doc)
 
+    def test_invalid_size_and_digest_are_rejected_at_decode(self):
+        for size, digest in ((True, "a" * 64), (-1, "a" * 64),
+                             (1.5, "a" * 64), ("1", "a" * 64),
+                             (1, "a" * 63), (1, "g" * 64), (1, None)):
+            with self.subTest(size=size, digest=digest):
+                doc = self.document()
+                doc["files"]["metrics.json"] = {
+                    "relative_path": "metrics.json", "sha256": digest, "byte_size": size}
+                with self.assertRaisesRegex(ValueError, "manifest (byte size|SHA-256)"):
+                    Manifest.from_dict(doc)
+        doc = self.document()
+        doc["files"]["empty"] = {"relative_path": "empty", "sha256": "a" * 64, "byte_size": 0}
+        self.assertEqual(Manifest.from_dict(doc).to_dict(), doc)
+
     def test_nested_artifacts_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
