@@ -58,13 +58,23 @@ class UnscentedKalmanFilter:
         sigmas = np.zeros((2 * self.n + 1, self.n), dtype=np.float64)
         sigmas[0] = mean
 
-        # Cholesky factor of scaled covariance
+        cov = np.asarray(cov, dtype=np.float64)
+        if cov.shape != (self.n, self.n) or not np.isfinite(cov).all():
+            raise ValueError("covariance must be a finite square state matrix")
+        scale = float(np.max(np.abs(cov)))
+        tolerance = 32 * self.n * np.finfo(np.float64).eps * scale
+        if not np.allclose(cov, cov.T, rtol=0.0, atol=tolerance):
+            raise ValueError("covariance must be symmetric")
+        cov = 0.5 * cov + 0.5 * cov.T
+        # Cholesky preserves a positive-definite state; eigendecomposition
+        # handles true singularity without inventing variance or flipping signs.
         try:
             L = np.linalg.cholesky((self.n + self.lam) * cov)
         except np.linalg.LinAlgError:
-            # Fallback to SVD if covariance slightly lost positive-definiteness
-            u, s, vt = np.linalg.svd(cov)
-            L = u @ np.diag(np.sqrt(np.maximum(s, 1e-12) * (self.n + self.lam)))
+            eigenvalues, vectors = np.linalg.eigh(cov)
+            if np.min(eigenvalues) < -tolerance:
+                raise ValueError("covariance must be positive semidefinite")
+            L = vectors @ np.diag(np.sqrt(np.maximum(eigenvalues, 0.0) * (self.n + self.lam)))
 
         for i in range(self.n):
             sigmas[1 + i] = mean + L[:, i]
